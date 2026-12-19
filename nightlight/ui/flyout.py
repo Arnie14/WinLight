@@ -221,6 +221,7 @@ class Flyout(QFrame):
                 continue
             row = MonitorBrightness(info, self._monitors.state(info.key), prefs.name)
             row.brightnessRequested.connect(self._on_brightness_requested)
+            row.moved.connect(self._on_moved)
             self._monitor_layout.addWidget(row)
             self._rows[info.key] = row
         if self._rows:
@@ -257,12 +258,22 @@ class Flyout(QFrame):
         "unison" and Twinkle Tray's "linked levels"."""
         self._linked = linked
 
+    def _linked_rows(self, key: str) -> list[MonitorBrightness]:
+        """The other rows a change of `key` moves too, while linked."""
+        if not self._linked:
+            return []
+        return [row for row in self._rows.values() if row.key != key and row.controllable]
+
+    def _on_moved(self, key: str, value: int) -> None:
+        # The other sliders follow every step; following only the paced
+        # changes below, ten a second, they moved in jumps.
+        for other in self._linked_rows(key):
+            other.follow(other.clamp(value))
+
     def _on_brightness_requested(self, key: str, value: int) -> None:
         self._monitors.set_brightness(key, value)
-        if self._linked:
-            for other in self._rows.values():
-                if other.key != key and other.controllable:
-                    self._monitors.set_brightness(other.key, other.clamp(value))
+        for other in self._linked_rows(key):
+            self._monitors.set_brightness(other.key, other.clamp(value))
 
     def _on_display_changed(self, key: str) -> None:
         row, state = self._rows.get(key), self._monitors.state(key)

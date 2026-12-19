@@ -35,6 +35,10 @@ from nightlight.hardware.brightness import MonitorInfo
 # so the monitor follows the drag (as in Monitorian and Twinkle Tray) without
 # flooding a slow DDC/CI link. The final position is always sent.
 BRIGHTNESS_THROTTLE_MS = 100
+# A slider following another (Change all displays together) leaves readings
+# aside for this long after each step: the step reaches the display within
+# one throttle period, and a reading of an earlier step would pull it back.
+FOLLOW_HOLD_MS = 2 * BRIGHTNESS_THROTTLE_MS
 # How far quieter text is faded from the text colour towards the background.
 SECONDARY_FADE_LIGHT = 0.28
 SECONDARY_FADE_DARK = 0.38
@@ -221,7 +225,8 @@ class MonitorBrightness(QWidget):
     saying why and the longer advice in its tooltip, rather than a slider
     that moves and does nothing."""
 
-    brightnessRequested = Signal(str, int)  # display key, value
+    brightnessRequested = Signal(str, int)  # display key, value; paced (BRIGHTNESS_THROTTLE_MS)
+    moved = Signal(str, int)  # display key, value; every step the user makes
 
     def __init__(self, info: MonitorInfo, state=None, name: str = "") -> None:
         super().__init__()
@@ -259,6 +264,9 @@ class MonitorBrightness(QWidget):
         self._unsent = False
         self._throttle = QTimer(self, singleShot=True, interval=BRIGHTNESS_THROTTLE_MS)
         self._throttle.timeout.connect(self._on_throttle)
+        self._state = None  # the last DisplayState shown
+        self._following = QTimer(self, singleShot=True, interval=FOLLOW_HOLD_MS)
+        self._following.timeout.connect(self._on_followed)
         self.slider.valueChanged.connect(self._on_slider_changed)
         if state is not None:
             self.update_state(state)
@@ -282,8 +290,10 @@ class MonitorBrightness(QWidget):
 
     def update_state(self, state) -> None:
         """Follow a monitors.DisplayState: value, enabled, explanation."""
+        self._state = state
         controllable = state.controllable
-        if not self.slider.isSliderDown():  # a fresh reading mustn't yank the slider while it's held
+        # A fresh reading mustn't yank the slider while it's held, or while it follows another.
+        if not self.slider.isSliderDown() and not self._following.isActive():
             value = state.value
             if value is not None:
                 self.slider.blockSignals(True)
@@ -299,8 +309,23 @@ class MonitorBrightness(QWidget):
         self.explanation.setToolTip(detail)
         self.slider.setToolTip(detail if not self.slider.isEnabled() else "")
 
+    def follow(self, value: int) -> None:
+        """Show `value` at once, as another slider moves with this one linked.
+        The display itself is changed at the paced rate."""
+        self.slider.blockSignals(True)
+        self.slider.setValue(value)
+        self.slider.blockSignals(False)
+        self.value_label.setText(f"{self.slider.value()}%")
+        self._following.start()
+
+    def _on_followed(self) -> None:
+        if self._state is not None:
+            self.update_state(self._state)  # what the display has now
+
     def _on_slider_changed(self, value: int) -> None:
         self.value_label.setText(f"{value}%")
+        if self.slider.isEnabled():
+            self.moved.emit(self.info.key, value)
         if self._throttle.isActive():
             self._unsent = True
         else:

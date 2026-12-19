@@ -75,6 +75,16 @@ def flyout():
     controller.shutdown()
 
 
+def wait_until(condition, timeout_ms=3000):
+    from PySide6.QtTest import QTest
+
+    for _ in range(timeout_ms // 10):
+        if condition():
+            return True
+        QTest.qWait(10)
+    return condition()
+
+
 def test_one_slider_moves_one_monitor(flyout):
     flyout, monitors = flyout
     flyout._rows["DEL"].slider.setValue(80)
@@ -87,6 +97,38 @@ def test_linked_sliders_move_every_monitor(flyout):
     flyout._rows["DEL"].slider.setValue(80)
     assert monitors.sent == [("DEL", 80), ("BOE", 80)]  # not the unsupported one
     assert flyout._rows["BOE"].slider.value() == 80  # its slider follows
+
+
+def test_linked_sliders_follow_every_step_while_the_displays_are_changed_at_their_pace(flyout):
+    """The other sliders moved only when a change was sent to the displays,
+    ten times a second, so they followed in jumps (a tester's two monitors)."""
+    flyout, monitors = flyout
+    flyout.set_linked(True)
+    leader, follower = flyout._rows["DEL"], flyout._rows["BOE"]
+    leader.slider.setSliderDown(True)
+    for value in range(60, 80):
+        leader.slider.setValue(value)
+        assert follower.slider.value() == value and follower.value_label.text() == f"{value}%"
+    assert monitors.sent == [("DEL", 60), ("BOE", 60)]  # the displays themselves, at a pace they can take
+    # The first change, written and read back, doesn't pull the slider back to 60.
+    monitors.states["BOE"].desired, monitors.states["BOE"].observed = None, 60
+    monitors.displayChanged.emit("BOE")
+    assert follower.slider.value() == 79
+    assert wait_until(lambda: ("BOE", 79) in monitors.sent)  # the last step is sent
+    leader.slider.setSliderDown(False)
+    # Once the moving has stopped, readings show again (a monitor that stopped short).
+    assert wait_until(lambda: not follower._following.isActive())
+    monitors.states["BOE"].desired, monitors.states["BOE"].observed = None, 74
+    monitors.displayChanged.emit("BOE")
+    assert follower.slider.value() == 74 and follower.value_label.text() == "74%"
+
+
+def test_a_slider_that_cannot_be_changed_does_not_follow(flyout):
+    flyout, monitors = flyout
+    flyout.set_linked(True)
+    monitors.set_status("BOE", Status.NOT_RESPONDING)
+    flyout._rows["DEL"].slider.setValue(30)
+    assert flyout._rows["BOE"].slider.value() == 50
 
 
 def test_linked_never_takes_the_laptop_panel_to_zero(flyout):
