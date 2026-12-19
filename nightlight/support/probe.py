@@ -112,7 +112,7 @@ def _display_config(out) -> None:
         out(f"  instance {target.instance_id or '?'}")
         if edid := target.edid:
             size = f', {edid.diagonal_inches:g}"' if edid.diagonal_inches else ""
-            out(f"  EDID: {edid.manufacturer} {edid.product_code:04X} {edid.name or '(no name)'}, made {edid.year}{size}, "
+            out(f"  EDID: {edid.manufacturer} {edid.product_code:04X} {edid.name or '(no name)'}, made {edid.year or 'year not given'}{size}, "
                 f"serial {'present' if edid.serial else 'none'}; identity {target.key}")
         else:
             out(f"  EDID: not in the registry; identity {target.key or '?'}")

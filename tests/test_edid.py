@@ -49,3 +49,17 @@ def test_stable_keys():
     assert stable_key("DEL41A2", "") == "DEL41A2"  # what older versions used
     assert stable_key("DEL41A2", "AB 12/x") == "DEL41A2:AB12x"  # safe characters only
     assert stable_key("", "123") == ""
+
+
+def test_a_year_left_unset_is_no_year():
+    """A tester's two Samsung LS27D40xG left the year byte at 0xFF and were
+    reported as made in 2245; a year after next can't be a manufacture year."""
+    from datetime import date
+
+    unset = bytearray(edid.build("SAM", 0x770D, 1, "LS27D40xG", "", year=2024))
+    unset[17] = 0xFF
+    unset[127] = (-sum(unset[:127])) % 256  # the checksum again
+    assert edid.parse(bytes(unset)).year == 0
+    future = edid.build("SAM", 0x770D, 1, "LS27D40xG", "", year=date.today().year + 2)
+    assert edid.parse(future).year == 0
+    assert edid.parse(edid.build("SAM", 0x770D, 1, "LS27D40xG", "", year=date.today().year)).year == date.today().year

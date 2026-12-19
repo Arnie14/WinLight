@@ -12,6 +12,7 @@ display's settings. Pure parsing, no Windows calls, so it is testable anywhere.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 
 HEADER = bytes([0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00])
 BLOCK = 128
@@ -77,11 +78,19 @@ def parse(data: bytes | bytearray | None) -> Edid | None:
         serial_text=serial_text,
         name=name,
         week=block[16],
-        year=1990 + block[17],
+        year=_plausible_year(block[17]),
         width_cm=block[21],
         height_cm=block[22],
         digital=bool(block[20] & 0x80),
     )
+
+
+def _plausible_year(value: int) -> int:
+    """The year of manufacture, or 0 where it isn't one. Some monitors leave
+    the byte at 0xFF, "not given": a tester's two Samsungs were reported as
+    made in 2245. No monitor is made after next year."""
+    year = 1990 + value
+    return year if value != 0xFF and year <= date.today().year + 1 else 0
 
 
 def _text(descriptor: bytes) -> str:
