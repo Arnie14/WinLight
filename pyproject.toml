@@ -11,7 +11,9 @@ requires-python = ">=3.12"
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 dependencies = [
-    "PySide6>=6.8",
+    # Not 6.12.1: it doesn't free a precise timer destroyed while running, so
+    # after 16 (Windows' limit), each Settings window closed made Qt warn.
+    "PySide6>=6.8,!=6.12.1",
     "astral>=3.2",
     "platformdirs>=4.0",
     "tzdata>=2024.1; sys_platform == 'win32'",  # time zones for zoneinfo (schedules across daylight saving changes)
