@@ -1,6 +1,6 @@
 # Testing Winlight with the installer
 
-For testers using the installer from [Releases](https://github.com/Arnie14/WinLight/releases), on Windows 11. No Python or source code needed. It takes about 25 minutes; skip anything that doesn't apply to your hardware. The full developer checklist is [windows-testing.md](windows-testing.md).
+For testers using the installer from [Releases](https://github.com/Arnie14/WinLight/releases), on Windows 11. No Python or source code needed. It takes about 25 minutes; skip anything that doesn't apply to your hardware. The full developer checklist is [windows-testing.md](windows-testing.md). With two or more monitors, also follow [testing with several monitors](testing-multimonitor.md).
 
 **Found a problem?** Right-click the tray icon → **Report a Problem…**. Winlight saves a zip to its Reports folder (**Show File** opens it) and copies a summary. [Open an issue](https://github.com/Arnie14/WinLight/issues/new?template=bug_report.yml) (**Open GitHub Issues** opens it), paste the summary, attach the zip, and say which step below went wrong.
 

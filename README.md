@@ -61,7 +61,7 @@ If Microsoft Defender flags a build, please [submit it to Microsoft as a false p
 - [Command line](docs/command-line.md): `winlight-cli` options, exit codes, and equivalents in other tools
 - [Performance](docs/performance.md): memory, processor and start-up, measured, and what runs in the background
 - [Windows notes](docs/windows-notes.md): how Winlight uses the Windows APIs, its reliability and safety design, and known limits
-- [Testing with the installer](docs/testing-installer.md) and the [full test plan](docs/windows-testing.md)
+- [Testing with the installer](docs/testing-installer.md), [with several monitors](docs/testing-multimonitor.md), and the [full test plan](docs/windows-testing.md)
 - [Development](docs/development.md): running from source, tests, the hardware checks, building and releasing, and the repository layout
 - [Changelog](CHANGELOG.md)
 
