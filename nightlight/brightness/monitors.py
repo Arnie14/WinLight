@@ -42,7 +42,7 @@ from enum import StrEnum
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from nightlight.hardware.brightness import BrightnessBackend, MonitorGoneError, MonitorInfo, with_unique_keys
+from nightlight.hardware.brightness import BrightnessBackend, MonitorGoneError, MonitorInfo, log_name, with_unique_keys
 from nightlight.hardware.calls import CallRunner, CallTimeout
 
 log = logging.getLogger(__name__)
@@ -286,6 +286,10 @@ class MonitorService:
     def monitors(self) -> list[MonitorInfo]:
         """The displays found at the last detection."""
         return list(self._by_key.values())
+
+    def _name(self, info: MonitorInfo) -> str:
+        """For the log: identical models told apart (log_name)."""
+        return log_name(info, list(self._by_key.values()))
 
     # Worker ------------------------------------------------------------------
 
@@ -542,9 +546,9 @@ class MonitorService:
             return
         try:
             if write.require_awake and (is_powered_on := getattr(self._backend, "is_powered_on", None)):
-                awake = self._call(lambda: is_powered_on(info.index), POWER_TIMEOUT_S, f"reading the power state of {info.name}", info.key)
+                awake = self._call(lambda: is_powered_on(info.index), POWER_TIMEOUT_S, f"reading the power state of {self._name(info)}", info.key)
                 if awake is False:
-                    log.info("%s is in standby; setting its brightness later", info.name)
+                    log.info("%s is in standby; setting its brightness later", self._name(info))
                     self._emit(Deferred(write.key, write.value, write.source, "asleep"))
                     return
                 if self._held_back(write.key):  # the PC went to sleep during that check
@@ -564,7 +568,7 @@ class MonitorService:
             self._emit(Deferred(write.key, write.value, write.source, "gone"))
             return
         except Exception as exc:
-            log.warning("Setting the brightness of %s failed: %s", info.name, exc)
+            log.warning("Setting the brightness of %s failed: %s", self._name(info), exc)
             self._emit(Failed(write.key, str(exc)))
             self._emit(Deferred(write.key, write.value, write.source, "failed"))
             return
@@ -577,13 +581,13 @@ class MonitorService:
         # Windows eases a laptop panel's backlight to each level set through
         # WMI by itself; fading on top of that makes it bounce.
         if write.fade and info.channel != "wmi":
-            start = self._call(lambda: self._backend.get_brightness(info.index), READ_TIMEOUT_S, f"reading the brightness of {info.name}", info.key)
+            start = self._call(lambda: self._backend.get_brightness(info.index), READ_TIMEOUT_S, f"reading the brightness of {self._name(info)}", info.key)
             if start is not None and start != write.value:
                 steps = [round(start + (write.value - start) * i / FADE_STEPS) for i in range(1, FADE_STEPS + 1)]
         for i, step in enumerate(steps):
             if i:
                 if self.write_pending(write.key):
-                    log.debug("A newer change for %s came while fading; stopping at %d%%", info.name, steps[i - 1])
+                    log.debug("A newer change for %s came while fading; stopping at %d%%", self._name(info), steps[i - 1])
                     return False
                 time.sleep(FADE_STEP_S)
                 if self._held_back(write.key):
@@ -591,10 +595,10 @@ class MonitorService:
                     # waking and detecting again (unless a newer one replaces it).
                     with self._cond:
                         self._writes.setdefault(write.key, replace(write, fade=False))
-                    log.debug("Sleep came while fading %s; setting %d%% after waking", info.name, write.value)
+                    log.debug("Sleep came while fading %s; setting %d%% after waking", self._name(info), write.value)
                     return False
             self._call(lambda step=step: self._backend.set_brightness(info.index, step), WRITE_TIMEOUT_S,
-                       f"setting the brightness of {info.name}", info.key)
+                       f"setting the brightness of {self._name(info)}", info.key)
             if step != write.value:
                 self._emit(Commanded(write.key, step, write.source))  # the fade so far, for the slider
         return True
@@ -621,7 +625,8 @@ class MonitorService:
             if info is None or not info.supported or self._hung_call(key):
                 continue
             try:
-                value = self._call(lambda index=info.index: self._backend.get_brightness(index), READ_TIMEOUT_S, f"reading the brightness of {info.name}", key)
+                value = self._call(lambda index=info.index: self._backend.get_brightness(index), READ_TIMEOUT_S,
+                                   f"reading the brightness of {self._name(info)}", key)
             except CallTimeout as exc:
                 self._emit(Failed(key, str(exc), timeout=True))
                 continue  # the others are read regardless
@@ -629,7 +634,7 @@ class MonitorService:
                 self._gone(info)
                 continue
             except Exception:
-                log.exception("Reading the brightness of %s failed", info.name)
+                log.exception("Reading the brightness of %s failed", self._name(info))
                 value = None
             self._emit(Observed(key, value))
         with self._cond:
@@ -638,7 +643,7 @@ class MonitorService:
             self._emit(Refreshed())
 
     def _gone(self, info: MonitorInfo) -> None:
-        log.info("%s is gone; detecting displays again", info.name)
+        log.info("%s is gone; detecting displays again", self._name(info))
         self._emit(Gone(info.key))
         now = self._clock()
         # Rate-limited, so a monitor whose fresh handle fails straight away
@@ -926,7 +931,8 @@ class MonitorManager(QObject):
         name the user gave it)."""
         chosen, self._chosen = self._chosen, {}
         if chosen:
-            names = {key: state.info.name for key, state in self.states.items()}
+            infos = [state.info for state in self.states.values()]
+            names = {key: log_name(state.info, infos) for key, state in self.states.items()}
             log.info("Brightness set by the user: %s", ", ".join(f"{names.get(key, 'a display')} {level}%" for key, level in chosen.items()))
 
     def fade_brightness(self, key: str, value: int) -> None:
@@ -1129,7 +1135,8 @@ class MonitorManager(QObject):
         level the user wanted there."""
         if state.key in self._after_hdr_lock:
             return
-        log.warning("%s is in HDR mode and %s: its brightness looks locked; switching to SDR content brightness", state.info.name, evidence)
+        log.warning("%s is in HDR mode and %s: its brightness looks locked; switching to SDR content brightness",
+                    log_name(state.info, [s.info for s in self.states.values()]), evidence)
         wanted = state.desired if state.desired is not None else state.commanded  # a refused change was never commanded
         self._after_hdr_lock[state.key] = (wanted, self.generation)
         self._service.request_hdr_lock(state.key)

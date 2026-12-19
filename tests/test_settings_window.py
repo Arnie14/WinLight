@@ -948,3 +948,33 @@ def test_windows_screen_timeout_row_shows_while_dimming_is_on_and_reads_windows_
     assert without._windows_timeout_row.isHidden()
     window.close()
     controller.shutdown()
+
+
+def test_following_the_laptop_keys_is_greyed_out_without_a_laptop_screen():
+    """A tester on a desktop turned it on, and nothing could happen."""
+    from PySide6.QtCore import QObject, Signal
+
+    from nightlight.hardware.brightness import MonitorInfo
+
+    class Monitors(QObject):
+        monitorsChanged = Signal(list)
+        monitors = [MonitorInfo(0, "LS27D40xG", True, key="SAM770D:1"), MonitorInfo(1, "LS27D40xG", True, key="SAM770D:2")]
+
+    controller = NightLightController(FakeGamma(), KYIV, lambda: datetime(2026, 6, 15, 12, tzinfo=UTC))
+    monitors = Monitors()
+    window = SettingsWindow(controller, AppConfig(KYIV, GeneralConfig(follow_laptop_brightness=True)), monitors=monitors)
+    assert not window.follow_laptop.isEnabled()
+    assert "built-in display" in window.follow_laptop_row.description.text()
+    toggle = window.follow_laptop.focusProxy() or window.follow_laptop
+    assert toggle.accessibleDescription() == window.follow_laptop_row.description.text()  # a screen reader says why
+    assert window.current_config().general.follow_laptop_brightness  # the setting itself is kept
+    # A laptop's screen appears (the lid opened): it can be turned on.
+    monitors.monitors = [*Monitors.monitors, MonitorInfo(2, "Built-in display", True, key="BOE0812", internal=True)]
+    monitors.monitorsChanged.emit(monitors.monitors)
+    assert window.follow_laptop.isEnabled()
+    assert window.follow_laptop_row.description.text() == "External displays match the built-in display when its brightness changes"
+    # Before the first detection nothing is known: left as it is.
+    monitors.monitors = []
+    monitors.monitorsChanged.emit([])
+    assert window.follow_laptop.isEnabled()
+    controller.shutdown()

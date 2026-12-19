@@ -474,6 +474,20 @@ def test_no_windows_open_on_their_own_over_a_fullscreen_game(start, monkeypatch)
     night_light.flyout.hide()
 
 
+def test_another_launch_always_opens_the_panel(start):
+    """A tester opened Winlight from Start five times: each launch toggled
+    the panel, so one made while it was open closed it."""
+    night_light, _ = start(GeneralConfig())
+    night_light.show_panel()
+    assert night_light.flyout.isVisible()
+    night_light.show_panel()  # launched again: stays open
+    assert night_light.flyout.isVisible()
+    night_light.flyout.hide()
+    night_light.show_panel()  # just after it closed (the click on Start closes it): opens again
+    assert night_light.flyout.isVisible()
+    night_light.flyout.hide()
+
+
 def test_the_focus_guard_can_be_turned_off(start, monkeypatch):
     from nightlight.hardware import winsystem
 
@@ -566,12 +580,12 @@ def test_the_command_line_can_show_the_panel_after_a_change(start, monkeypatch):
 @pytest.mark.parametrize(
     ("display_required", "exclusive", "front", "listed", "held"),
     [
-        (False, False, ("msedge.exe", True), (), False),  # a browser merely fullscreen: beta 5 never dimmed here
-        (True, False, ("msedge.exe", True), (), True),  # a video playing keeps the screen on
-        (False, True, ("game.exe", True), (), True),  # exclusive fullscreen game
-        (False, False, ("teams.exe", False), ("teams.exe",), True),  # listed, in front
-        (False, False, ("notepad.exe", False), ("teams.exe",), False),
-        (False, False, None, ("teams.exe",), False),
+        (False, False, ("msedge.exe", True), (), ""),  # a browser merely fullscreen: beta 5 never dimmed here
+        (True, False, ("msedge.exe", True), (), "an app keeps the screen on (a video, a call or a presentation)"),
+        (False, True, ("game.exe", True), (), "a game is in exclusive fullscreen"),
+        (False, False, ("teams.exe", False), ("teams.exe",), "a listed app is in front"),  # never its name (privacy.py)
+        (False, False, ("notepad.exe", False), ("teams.exe",), ""),
+        (False, False, None, ("teams.exe",), ""),
     ],
 )
 def test_what_holds_idle_dimming(start, monkeypatch, display_required, exclusive, front, listed, held):
@@ -583,7 +597,7 @@ def test_what_holds_idle_dimming(start, monkeypatch, display_required, exclusive
     app = ForegroundApp(front[0], r"\\.\DISPLAY1", front[1]) if front else None
     monkeypatch.setattr(app_module.winsystem, "foreground_app", lambda: app)
     monkeypatch.setattr(app_module.winsystem, "user_busy", lambda: True)  # no longer what decides
-    assert night_light._idle_held() is held
+    assert night_light._idle_held() == held  # why, for the log; empty when not held
 
 
 def test_the_theme_is_applied(start, monkeypatch):

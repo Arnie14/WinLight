@@ -12,7 +12,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from nightlight.config import NightLightConfig
 from nightlight.core.colortemp import NEUTRAL_KELVIN
-from nightlight.core.schedule import NightLightState, Override, OverrideKind, compute_state
+from nightlight.core.schedule import NightLightState, Override, OverrideKind, compute_state, part_of_day
 from nightlight.hardware.gamma import GammaBackend
 
 log = logging.getLogger(__name__)
@@ -92,6 +92,7 @@ class NightLightController(QObject):
         self._overrides: dict[str, int] = {}  # display -> its own temperature while pausing/resuming
         self._stopped = False  # shut down: the displays are never touched again
         self.state: NightLightState = compute_state(config, clock(), zone=zone)
+        self._part: str | None = None  # the part of the day last logged (core/schedule.part_of_day)
 
         self._animation = QTimer(self)
         self._animation.timeout.connect(self._animation_step)
@@ -232,8 +233,22 @@ class NightLightController(QObject):
             log.info("Night light override expired")
             self._override = None
         self.state = compute_state(self._config, now, self._override, self.zone)
+        self._log_part_of_day()
         self._retarget(reapply=True)
         self.changed.emit()
+
+    def _log_part_of_day(self) -> None:
+        """A line as each part of the day begins, so a report shows what the
+        schedule did (a tester's evening left no trace)."""
+        part = part_of_day(self._config, self.state)
+        if part == self._part:
+            return
+        self._part = part
+        day, night = self._config.day_temperature, self._config.night_temperature
+        text = {"day": f"day, {day} K", "evening": f"evening, warming to {night} K",
+                "night": f"night, {night} K", "morning": f"morning, back to {day} K"}.get(part or "")
+        if text:
+            log.info("Night light schedule: %s", text)
 
     def shutdown(self) -> None:
         self._stopped = True

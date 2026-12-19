@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -87,6 +88,16 @@ class MonitorInfo:
     @property
     def channel_label(self) -> str:
         return CHANNEL_LABELS.get(self.channel if self.supported else "", self.channel)
+
+
+def log_name(info: MonitorInfo, monitors: Iterable[MonitorInfo]) -> str:
+    """A display's name for the log: its model (never a name the user gave
+    it), with its identity where another display among `monitors` is the
+    same model; a tester's two identical monitors were logged alike. The log
+    keeps only the end of the identity's serial (support/privacy.py)."""
+    if sum(1 for other in monitors if other.name == info.name) > 1:
+        return f"{info.name} [{info.key}]"
+    return info.name
 
 
 def legacy_key(key: str) -> str:

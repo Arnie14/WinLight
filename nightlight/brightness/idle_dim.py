@@ -81,7 +81,7 @@ class IdleDimmer(QObject):
         monitors: MonitorManager,
         memory: BrightnessMemory,
         idle_seconds: Callable[[], float],
-        keeps_display_on: Callable[[], bool],
+        keeps_display_on: Callable[[], str | bool],  # why the display is kept on, for the log; falsy if it isn't
         hidden: Callable[[], frozenset[str]] = frozenset,
         gamma=None,  # a gamma backend with set_idle_dim, for software dimming
         parent: QObject | None = None,
@@ -106,6 +106,7 @@ class IdleDimmer(QObject):
         self._windows: tuple[float, tuple[int | None, int | None, int | None]] | None = None  # (read at, timeouts)
         self._locked_at: float | None = None  # when the PC was locked (the clock's time), while locked
         self._handed_over = False  # undone for Windows' timeout: not dimmed again until input
+        self._held_logged = False  # "Not dimming" logged for this time away
         self._before: dict[str, int] | None = None  # display key -> level before dimming, while dimmed
         self._software: list[str] = []  # displays dimmed in software, while dimmed
         self._fade: list[dict[str, int]] = []  # software levels still to apply, one per step
@@ -150,7 +151,7 @@ class IdleDimmer(QObject):
     def check(self) -> None:
         idle = self._idle_seconds()
         if idle < self._after_s:
-            self._handed_over = False  # input again: dimming may come back
+            self._handed_over = self._held_logged = False  # input again: dimming may come back
         if self.dimmed:
             if idle < self._after_s:
                 self.wake()
@@ -159,8 +160,13 @@ class IdleDimmer(QObject):
                          "their usual level", duration(max(0.0, windows)))
                 self._handed_over = True
                 self.wake(why="")
-        elif self._enabled and not self._handed_over and idle >= self._after_s and not self._keeps_display_on():
-            if (windows := self.windows_in(idle)) is not None and windows <= WINDOWS_LEAD_S + MIN_DIMMED_S:
+        elif self._enabled and not self._handed_over and idle >= self._after_s:
+            if held := self._keeps_display_on():
+                if not self._held_logged:  # once each time away: a report then says why it never dimmed
+                    self._held_logged = True
+                    log.info("Not dimming after %.0f min without input: %s", idle / 60,
+                             held if isinstance(held, str) else "the screen is kept on")
+            elif (windows := self.windows_in(idle)) is not None and windows <= WINDOWS_LEAD_S + MIN_DIMMED_S:
                 self._handed_over = True  # Windows gets there first: dimming now would only be undone
                 log.info("Not dimming: Windows dims or turns the screen off in %s", duration(max(0.0, windows)))
             else:

@@ -402,3 +402,57 @@ def test_a_fade_lasts_as_long_as_it_should_however_slow_each_step():
         QTest.qWait(10)
     assert gamma.applied[before:] == [5375, 4250, 3125, 2000]
     controller.shutdown()
+
+
+def test_the_schedule_is_logged_as_it_moves_on(caplog):
+    """A tester's evening (16:12 to 16:25) left no trace in the log: each
+    part of the day is logged once, as it begins."""
+    import logging
+    from datetime import timedelta
+
+    moment = {"now": datetime(2026, 12, 18, 16, 0, tzinfo=UTC)}
+    config = NightLightConfig(enabled=True, mode=Mode.TIMES, night_start="16:12", day_start="16:25", transition_minutes=1,
+                              night_temperature=4200, day_temperature=5600)
+    with caplog.at_level(logging.INFO, logger="nightlight.color.controller"):
+        controller = NightLightController(RecordingGamma(), config, clock=lambda: moment["now"])
+        for minute in range(30):  # every 20 s from 16:00 to 16:30
+            for seconds in (0, 20, 40):
+                moment["now"] = datetime(2026, 12, 18, 16, 0, tzinfo=UTC) + timedelta(minutes=minute, seconds=seconds)
+                controller.update()
+        controller.shutdown()
+    logged = [r.getMessage() for r in caplog.records if "schedule:" in r.getMessage()]
+    assert logged == [
+        "Night light schedule: day, 5600 K",
+        "Night light schedule: evening, warming to 4200 K",
+        "Night light schedule: night, 4200 K",
+        "Night light schedule: morning, back to 5600 K",
+        "Night light schedule: day, 5600 K",
+    ]
+
+
+def test_the_schedule_is_not_logged_while_off_overridden_or_always_on(caplog):
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="nightlight.color.controller"):
+        controller = make(RecordingGamma(), NightLightConfig(enabled=False))
+        controller.set_config(NightLightConfig(enabled=True, mode=Mode.ALWAYS))
+        controller.set_config(NightLightConfig(enabled=True))
+        controller.set_override(OverrideKind.ACTIVATE)
+        controller.update()
+        controller.clear_override()
+        controller.shutdown()
+    logged = [r.getMessage() for r in caplog.records if "schedule:" in r.getMessage()]
+    # Once for the schedule turned on, once more when the override ends: nothing while off, always on or overridden.
+    assert logged == ["Night light schedule: day, 6500 K"] * 2
+
+
+def test_sunset_and_sunrise_times_stay_out_of_the_log(caplog):
+    """When they happen would tell roughly where the user lives (privacy.py)."""
+    import logging
+
+    config = NightLightConfig(enabled=True, mode=Mode.LOCATION, latitude=51.5, longitude=-0.1)
+    with caplog.at_level(logging.INFO, logger="nightlight.color.controller"):
+        controller = make(RecordingGamma(), config)
+        controller.update()
+        controller.shutdown()
+    assert not [r for r in caplog.records if "schedule:" in r.getMessage()]

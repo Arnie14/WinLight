@@ -99,6 +99,20 @@ def compute_state(config: NightLightConfig, now: datetime, override: Override | 
     return NightLightState(temperature, factor, transitioning, upcoming)
 
 
+def part_of_day(config: NightLightConfig, state: NightLightState) -> str | None:
+    """Where a custom-times schedule is, for the log: "day", "evening"
+    (warming), "night" or "morning" (cooling). None while no schedule runs
+    (off, always on, an override), and for sunset to sunrise: when its
+    evenings and mornings begin would tell roughly where the user lives
+    (privacy.py)."""
+    if state.override is not None or not config.enabled or config.mode is not Mode.TIMES:
+        return None
+    if state.transitioning:  # the next change is the other end of the day
+        upcoming = state.next_transition
+        return "evening" if upcoming is None or not upcoming.to_night else "morning"
+    return "night" if state.night_factor >= 1 else "day"
+
+
 def next_transition(config: NightLightConfig, now: datetime, to_night: bool, zone: tzinfo | None = None) -> Transition | None:
     """The next evening (to_night) or morning transition of the configured
     day-night cycle, even when night light itself is off or always on. Used

@@ -406,7 +406,7 @@ def test_night_light_and_suspend_switch_and_say_so(app):
 
 def test_the_panel_shortcut_opens_the_panel_unless_a_game_is_fullscreen(app, monkeypatch):
     opened = []
-    monkeypatch.setattr(app, "_open_flyout", lambda anchor=None: opened.append(True))
+    monkeypatch.setattr(app, "_show_flyout", lambda anchor=None: opened.append(True))  # what show_panel opens it with
     app._run_shortcut(Shortcut("Ctrl+Alt+P", PANEL))
     assert opened == [True]
     monkeypatch.setattr(app, "_busy", lambda what: True)
@@ -417,7 +417,7 @@ def test_the_panel_shortcut_opens_the_panel_unless_a_game_is_fullscreen(app, mon
 def test_pressed_again_the_panel_shortcut_closes_the_panel(app, monkeypatch):
     """As LightBulb's show/hide shortcut does (#378)."""
     opened = []
-    monkeypatch.setattr(app, "_open_flyout", lambda anchor=None: opened.append(True))
+    monkeypatch.setattr(app, "_show_flyout", lambda anchor=None: opened.append(True))  # what show_panel opens it with
     monkeypatch.setattr(app.flyout, "isVisible", lambda: True)
     hidden = []
     monkeypatch.setattr(app.flyout, "hide", lambda: hidden.append(True))

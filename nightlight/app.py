@@ -255,10 +255,11 @@ class NightLightApp:
     # --- Windows and panels ---------------------------------------------------
 
     def show_panel(self) -> None:
-        """Another launch (a shortcut, a hotkey tool) asked for the panel."""
+        """Another launch (a shortcut, a hotkey tool) asked for the panel: it
+        opens, or stays open. Not a toggle, which closed it when launched again."""
         if self._busy("the panel"):
             return
-        self._open_flyout(self.tray.geometry() if self.tray else None)
+        self._show_flyout(self.tray.geometry() if self.tray else None)
 
     def _busy(self, what: str) -> bool:
         """Whether to hold back opening `what` now, so a fullscreen game or
@@ -291,8 +292,9 @@ class NightLightApp:
         self.flyout.toggle(anchor)
 
     def _show_flyout(self, anchor=None) -> None:
-        """The tray menu's Open: opens the panel, where clicking the icon
-        toggles it (and a toggle just after the panel closed keeps it closed)."""
+        """The tray menu's Open, and another launch: opens the panel, where
+        clicking the icon toggles it (and a toggle just after the panel closed
+        keeps it closed)."""
         self._check_windows_night_light()
         if not self.flyout.isVisible():
             self.flyout.show_near(anchor)
@@ -528,18 +530,22 @@ class NightLightApp:
         """The Night Light location, which sunrise and sunset schedule points use too."""
         return location_of(self._config.night_light)
 
-    def _idle_held(self) -> bool:
-        """Whether not to dim for idle now. Not just because a window is
-        fullscreen (a browser or an editor can be): an app keeping the screen
-        on (videos, calls, presentations; Windows' display-required state),
-        an exclusive-fullscreen game, or an app the user listed in front."""
-        if winsystem.display_required() or winsystem.exclusive_fullscreen():
-            return True
+    def _idle_held(self) -> str:
+        """Why not to dim for idle now, for the log; empty when nothing holds
+        it. Not just because a window is fullscreen (a browser or an editor
+        can be): an app keeping the screen on (videos, calls, presentations;
+        Windows' display-required state), an exclusive-fullscreen game, or an
+        app the user listed in front (never named: privacy.py)."""
+        if winsystem.display_required():
+            return "an app keeps the screen on (a video, a call or a presentation)"
+        if winsystem.exclusive_fullscreen():
+            return "a game is in exclusive fullscreen"
         listed = self._config.general.idle_exempt_apps
         if listed:
             app = winsystem.foreground_app()
-            return bool(app and app.exe in listed)
-        return False
+            if app and app.exe in listed:
+                return "a listed app is in front"
+        return ""
 
     def _pausing_held(self) -> bool:
         """"Never pause late at night" holds now (night light keeps going for

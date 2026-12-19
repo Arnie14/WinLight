@@ -60,6 +60,7 @@ from nightlight.hardware.brightness import (
     DisplayDetails,
     MonitorGoneError,
     MonitorInfo,
+    log_name,
     nearest_level,
     to_percent,
     to_raw,
@@ -649,9 +650,9 @@ class WindowsBrightnessBackend:
         except MonitorGoneError:
             raise
         except win32.DdcError as exc:
-            log.warning("Failed to read brightness of %s: %s", monitor.info.name, exc)
+            log.warning("Failed to read brightness of %s: %s", log_name(monitor.info, [m.info for m in self._monitors]), exc)
         except Exception:
-            log.warning("Failed to read brightness of %s", monitor.info.name, exc_info=True)
+            log.warning("Failed to read brightness of %s", log_name(monitor.info, [m.info for m in self._monitors]), exc_info=True)
         return None
 
     def set_brightness(self, index: int, value: int) -> None:

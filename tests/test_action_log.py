@@ -85,3 +85,41 @@ def test_brightness_set_by_hand_is_logged_once_it_settles(monkeypatch, caplog):
         monitors.shutdown()
     chosen = [line for line in lines(caplog, "nightlight.brightness.monitors") if "set by the user" in line]
     assert chosen == [f"Brightness set by the user: {state.info.name} 65%", f"Brightness set by the user: {state.info.name} 80%"]
+
+
+def test_identical_monitors_are_told_apart_in_the_log():
+    """A tester's two Samsungs were both logged as "LS27D40xG"."""
+    from nightlight.hardware.brightness import MonitorInfo, log_name
+    from nightlight.support.privacy import mask_display_serials
+
+    left = MonitorInfo(0, "LS27D40xG", True, key="SAM770D:H9XW409217")
+    right = MonitorInfo(1, "LS27D40xG", True, key="SAM770D:H9XW404289")
+    dell = MonitorInfo(2, "DELL P2419H", True, key="DEL41A2:7XKJ9F3")
+    assert log_name(left, [left, right, dell]) == "LS27D40xG [SAM770D:H9XW409217]"
+    assert log_name(dell, [left, right, dell]) == "DELL P2419H"  # one of its kind: the model is enough
+    assert log_name(left, [left, dell]) == "LS27D40xG"
+    # The log file keeps only the serial's end (support/privacy.py).
+    assert mask_display_serials(log_name(right, [left, right])) == "LS27D40xG [SAM770D:…4289]"
+
+
+def test_brightness_set_on_two_identical_monitors_says_which(monkeypatch, caplog):
+    from tests.test_monitors import SlowBackend
+
+    class Twins(SlowBackend):
+        def list_monitors(self):
+            return [replace(info, name="LS27D40xG") for info in super().list_monitors()]
+
+    monkeypatch.setattr(monitors_module, "CHOSEN_LOG_SETTLE_MS", 60)
+    left, right = "SAM770D:H9XW409217", "SAM770D:H9XW404289"
+    monitors = MonitorManager(Twins(delay=0, layout=((left, True), (right, True))))
+    try:
+        ready(monitors, left)
+        ready(monitors, right)
+        with caplog.at_level(logging.INFO, logger="nightlight.brightness.monitors"):
+            monitors.set_brightness(left, 87)
+            monitors.set_brightness(right, 87)
+            assert wait_until(lambda: any("set by the user" in line for line in lines(caplog, "nightlight.brightness.monitors")))
+    finally:
+        monitors.shutdown()
+    chosen = [line for line in lines(caplog, "nightlight.brightness.monitors") if "set by the user" in line]
+    assert chosen == [f"Brightness set by the user: LS27D40xG [{left}] 87%, LS27D40xG [{right}] 87%"]

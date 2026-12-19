@@ -53,7 +53,7 @@ from PySide6.QtCore import QObject, QTimer
 
 from nightlight.brightness.monitors import RESTORE, MonitorManager
 from nightlight.files import write_atomic
-from nightlight.hardware.brightness import MonitorInfo, legacy_key
+from nightlight.hardware.brightness import MonitorInfo, legacy_key, log_name
 
 log = logging.getLogger(__name__)
 
@@ -164,7 +164,7 @@ class BrightnessMemory(QObject):
         self._due.discard(key)
         target = self.target(monitor)
         if target is not None and value != target:
-            log.info("Restoring %s brightness: %d%% -> %d%%", monitor.name, value, target)
+            log.info("Restoring %s brightness: %d%% -> %d%%", log_name(monitor, self._monitors.monitors), value, target)
             self._monitors.restore_brightness(key, target)
 
     def _on_deferred(self, key: str, source: str) -> None:

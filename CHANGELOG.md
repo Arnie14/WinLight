@@ -2,6 +2,22 @@
 
 Changes in each version of Winlight, newest first. Version numbers follow the scheme in [docs/development.md](docs/development.md#versions-and-releases). Earlier, more detailed reports are kept in [docs/history/](docs/history/).
 
+## 0.8.8 Beta 1 (unreleased)
+
+### Fixed
+
+- **With Change all displays together on, the other sliders followed in jumps** when one was dragged (seen with two monitors): they now follow every step. The displays themselves are still changed at most ten times a second, a pace DDC/CI monitors can take.
+- **Monitors that don't give their year of manufacture were reported as made in 2245** (seen with two Samsung LS27D40xG): the year is now left out where the monitor doesn't give one.
+- **Opening Winlight again while its panel was still open closed the panel**, rather than showing it, and so did `winlight-cli --panel` (from a hotkey tool, say) pressed twice. It now always opens, or stays open.
+
+### Changed
+
+- **Follow the laptop's brightness keys is greyed out where there is no laptop screen**, a desktop for one, saying why, rather than a switch that does nothing. It comes back when the laptop's own screen is connected, and the setting is kept either way.
+- **The log says more of what happened**, so a Report a Problem zip shows it:
+  - Two monitors of the same model are told apart: the log adds each one's identity, with only the end of its serial number.
+  - With custom times, the night light schedule's day, evening, night and morning are each logged as they begin. Not with sunset to sunrise: when they begin would tell roughly where you live.
+  - When something keeps your displays from dimming while you're away, the log says what, once each time: an app keeping the screen on (a video, a call or a presentation), a game in exclusive fullscreen, or an app you listed, never by its name.
+
 ## 0.8.7 Beta 1 (2026-11-06)
 
 ### Fixed

@@ -157,6 +157,8 @@ CLI_EXAMPLES = (
 
 
 WINDOWS_SCREEN_SETTINGS_URL = "ms-settings:powersleep"
+FOLLOW_LAPTOP_TEXT = "External displays match the built-in display when its brightness changes"
+FOLLOW_LAPTOP_NO_PANEL = "Needs a laptop's built-in display, and none is connected"
 
 
 def windows_timeout_note(dim_s: int | None, off_s: int | None, idle_minutes: int) -> str:
@@ -406,6 +408,7 @@ class SettingsWindow(QWidget):
             # Bound: a lambda here would keep every settings window alive as long as the monitors.
             monitors.monitorsChanged.connect(self._displays_changed)
             monitors.monitorsChanged.connect(self._refresh_display_names)
+            monitors.monitorsChanged.connect(self._update_follow_laptop)
             if hasattr(monitors, "displayChanged"):
                 monitors.displayChanged.connect(self._displays_changed)
         for button in (self.copy_report, self.save_report):
@@ -415,6 +418,7 @@ class SettingsWindow(QWidget):
         self._load(self._saved)
         self._update_windows_limit()
         self._update_displays()
+        self._update_follow_laptop()
 
     # Pages ------------------------------------------------------------------
 
@@ -703,9 +707,8 @@ class SettingsWindow(QWidget):
         options.add(SettingRow("Remember each display's brightness", "Restores levels after startup, sleep or reconnecting "
                                "a display", self.remember_brightness))
         options.add(SettingRow("Change all displays together", "Moving one slider adjusts every display", self.link_brightness))
-        options.add(SettingRow("Follow the laptop's brightness keys",
-                               "External displays match the built-in display when its brightness changes",
-                               self.follow_laptop))
+        self.follow_laptop_row = SettingRow("Follow the laptop's brightness keys", FOLLOW_LAPTOP_TEXT, self.follow_laptop)
+        options.add(self.follow_laptop_row)
         options.add(SettingRow("Keep brightness when plugging in or unplugging",
                                "Windows sets its own level for battery and for mains power; this puts the built-in "
                                "display's back. Your power plans aren't changed", self.keep_on_power_change))
@@ -1461,6 +1464,17 @@ class SettingsWindow(QWidget):
 
     def _reset_to_saved(self) -> None:
         self._load(self._saved)
+
+    def _update_follow_laptop(self, *_args) -> None:
+        """Following the laptop's keys needs its built-in display: greyed out,
+        saying so, where displays were found and none is one (a desktop, or a
+        laptop with its lid closed). The setting itself is kept."""
+        monitors = self._monitors.monitors if self._monitors is not None else []
+        possible = not monitors or any(m.internal for m in monitors)
+        text = FOLLOW_LAPTOP_TEXT if possible else FOLLOW_LAPTOP_NO_PANEL
+        self.follow_laptop.setEnabled(possible)
+        self.follow_laptop_row.set_description(text)
+        (self.follow_laptop.focusProxy() or self.follow_laptop).setAccessibleDescription(text)  # what a screen reader says
 
     def _displays_changed(self, *_args) -> None:
         self._update_displays()

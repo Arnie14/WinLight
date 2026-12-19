@@ -135,6 +135,27 @@ def test_not_while_something_keeps_the_display_on(dimmer):
     assert monitors.sent == [] and gamma.idle == [] and not dimmer.dimmed
 
 
+def test_held_off_says_why_once_each_time_away(dimmer, caplog):
+    """A tester's log showed no dimming and no reason for it."""
+    import logging
+
+    dimmer, _, _, _, state = dimmer
+    state["idle"], state["display_on"] = 6 * 60, "an app keeps the screen on (a video, a call or a presentation)"
+    with caplog.at_level(logging.INFO, logger="nightlight.brightness.idle_dim"):
+        dimmer.check()
+        dimmer.check()
+        state["idle"] = 1  # back
+        dimmer.check()
+        state["idle"] = 7 * 60
+        dimmer.check()
+    held = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Not dimming")]
+    assert held == [
+        "Not dimming after 6 min without input: an app keeps the screen on (a video, a call or a presentation)",
+        "Not dimming after 7 min without input: an app keeps the screen on (a video, a call or a presentation)",
+    ]
+    assert not dimmer.dimmed
+
+
 def test_hidden_displays_are_left_alone(dimmer):
     dimmer, monitors, _, gamma, state = dimmer
     state["idle"], state["hidden"] = 600, frozenset({"DEL41A2", "BOE0812"})
